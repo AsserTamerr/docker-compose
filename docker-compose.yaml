@@ -1,0 +1,30 @@
+
+
+services:
+  Backend:
+    image: ya24368/web-backend:latest
+    build:
+      context: ../web-backend
+    ports:
+      - "8000:8000"
+    #volumes:
+     # - ../web-backend:/app
+    environment:
+      - ENV_VAR_NAME=value
+    depends_on:
+      - model-backend
+
+  Model-backend:
+    build:
+      context: ../model-backend
+    ports:
+      - "5001:5000"
+   # volumes:
+    #  - ../model-backend:/app
+  Frontend:
+    build:
+      context: ../web-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - Backend
