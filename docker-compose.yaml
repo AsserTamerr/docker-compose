@@ -1,7 +1,7 @@
 
 
 services:
-  Backend:
+  backend:
     image: ya24368/web-backend:latest
     build:
       context: ../web-backend
@@ -14,17 +14,17 @@ services:
     depends_on:
       - model-backend
 
-  Model-backend:
+  model-backend:
     build:
       context: ../model-backend
     ports:
       - "5001:5000"
    # volumes:
     #  - ../model-backend:/app
-  Frontend:
+  frontend:
     build:
       context: ../web-frontend
     ports:
       - "3000:80"
     depends_on:
-      - Backend
+      - backend
