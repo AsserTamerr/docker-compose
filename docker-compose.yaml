@@ -1,10 +1,10 @@
 version: '3.9'
 
 services:
-  # Reverse Proxy (Caddy) - Part of web-frontend service
-  caddy:
-    image: caddy:2-alpine
-    container_name: titanic-caddy
+  backend:
+    image: ya24368/web-backend:latest
+    build:
+      context: ../web-backend
     ports:
       - "8080:80"
       - "443:443"
@@ -25,8 +25,14 @@ services:
       retries: 3
       start_period: 40s
 
-  # Web Frontend Service
-  web-frontend:
+  model-backend:
+    build:
+      context: ../model-backend
+    ports:
+      - "5001:5000"
+   # volumes:
+    #  - ../model-backend:/app
+  frontend:
     build:
       context: ../web-frontend
       dockerfile: Dockerfile
