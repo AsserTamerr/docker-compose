@@ -1,30 +1,40 @@
-
+version: '3.9'
 
 services:
   backend:
-    image: ya24368/web-backend:latest
     build:
       context: ../web-backend
     ports:
-      - "8000:8000"
-    #volumes:
-     # - ../web-backend:/app
+      - "${BACKEND_PORT}:8000"
+    volumes:
+      - ../web-backend:/app
     environment:
-      - ENV_VAR_NAME=value
+      - ENV_VAR_NAME=${ENV_VAR_NAME}
     depends_on:
       - model-backend
+    networks:
+      - app-network
 
   model-backend:
     build:
       context: ../model-backend
     ports:
-      - "5000:5000"
-   # volumes:
-    #  - ../model-backend:/app
+      - "${MODEL_PORT}:5000"
+    networks:
+      - app-network
+    volumes:
+      - ../model-backend:/app
   frontend:
     build:
       context: ../web-frontend
     ports:
-      - "3000:3000"
+      - "${FRONTEND_PORT}:3000"
     depends_on:
       - backend
+    networks:
+      - app-network
+    volumes:
+      - ../web-frontend:/app
+networks:
+  app-network:
+    driver: bridge
