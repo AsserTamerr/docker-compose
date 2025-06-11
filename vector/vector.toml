@@ -1,0 +1,23 @@
+[sources.docker_logs]
+  type = "docker_logs"
+
+[transforms.parse_logs]
+  type = "remap"
+  inputs = ["docker_logs"]
+  source = ".timestamp = now()"
+
+[sinks.console]
+  type = "console"
+  inputs = ["parse_logs"]
+  target = "stdout"
+
+[sinks.prometheus_exporter]
+  type = "prometheus_exporter"
+  inputs = ["parse_logs"]
+  address = "0.0.0.0:9598"
+
+[sinks.file]
+  type = "file"
+  inputs = ["parse_logs"]
+  path = "/var/log/vector/production.log"
+  encoding.codec = "json"

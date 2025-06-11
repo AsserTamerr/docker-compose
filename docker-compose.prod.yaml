@@ -1,0 +1,114 @@
+
+
+services:
+  backend:
+    build:
+      context: ../web-backend
+    ports:
+      - "${BACKEND_PORT}:8000"
+    environment:
+      - ENV_VAR_NAME=${ENV_VAR_NAME}
+    depends_on:
+      - model-backend
+    restart: always
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/docs"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '0.75'
+          memory: 512M
+        reservations:
+          memory: 256M
+      update_config:
+        parallelism: 1
+        delay: 10s
+        failure_action: rollback
+    memswap_limit: 1024M
+    blkio_config:
+      weight: 500
+    networks:
+      - app-network
+
+  model-backend:
+    build:
+      context: ../model-backend
+    ports:
+      - "${MODEL_PORT}:5000"
+    restart: always
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '0.75'
+          memory: 512M
+        reservations:
+          memory: 256M
+      update_config:
+        parallelism: 1
+        delay: 10s
+        failure_action: rollback
+    memswap_limit: 1024M
+    blkio_config:
+      weight: 500
+    networks:
+      - app-network
+
+  frontend:
+    build:
+      context: ../web-frontend
+    ports:
+      - "${FRONTEND_PORT}:80"
+    depends_on:
+      - backend
+    restart: always
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '0.50'
+          memory: 512M
+        reservations:
+          memory: 256M
+      update_config:
+        parallelism: 1
+        delay: 10s
+        failure_action: rollback
+    memswap_limit: 768M
+    blkio_config:
+      weight: 500
+    networks:
+      - app-network
+
+  redis:
+    image: redis:alpine
+    restart: always
+    ports:
+      - "6379:6379"
+    networks:
+      - app-network
+
+  vector:
+    image: timberio/vector:latest-alpine
+    restart: always
+    volumes:
+      - ./vector/vector.toml:/etc/vector/vector.toml:ro
+    ports:
+      - "8686:8686"
+    networks:
+      - app-network
+
+networks:
+  app-network:
+    driver: bridge
