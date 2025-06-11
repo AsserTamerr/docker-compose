@@ -1,0 +1,72 @@
+:80 {
+    # Enable logging
+    log {
+        output file /var/log/caddy/access.log
+        format json
+    }
+
+    # Health check endpoint
+    @health {
+        path /health
+    }
+    respond @health 200 {
+        body "OK"
+    }
+
+    # API routes to web-backend
+    @api {
+        path /api/*
+    }
+    reverse_proxy @api web-backend:8000 {
+        header_up Host {host}
+        header_up X-Real-IP {remote}
+        header_up X-Forwarded-For {remote}
+        header_up X-Forwarded-Proto {scheme}
+    }
+
+    # Model backend health rewrite
+    @model_health {
+        path /model/health
+    }
+    rewrite @model_health /health
+
+    # Model API routes (strip /model before forwarding)
+    @model_api {
+        path /model/*
+    }
+    handle_path /model/* {
+        reverse_proxy model-backend:5000 {
+            header_up Host {host}
+            header_up X-Real-IP {remote}
+            header_up X-Forwarded-For {remote}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+
+    # Static files from web-frontend
+    @static {
+        file
+        path *.js *.css *.png *.jpg *.jpeg *.gif *.ico *.svg *.woff *.woff2 *.ttf *.eot
+    }
+    reverse_proxy @static web-frontend:80
+
+    # All other requests to web-frontend (SPA routing)
+    reverse_proxy web-frontend:80 {
+        header_up Host {host}
+        header_up X-Real-IP {remote}
+        header_up X-Forwarded-For {remote}
+        header_up X-Forwarded-Proto {scheme}
+    }
+
+    # Security headers
+    header {
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        X-XSS-Protection "1; mode=block"
+        Referrer-Policy strict-origin-when-cross-origin
+        Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' http://localhost:*;"
+    }
+
+    # Compression
+    encode gzip
+}
