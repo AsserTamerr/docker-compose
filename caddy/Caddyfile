@@ -1,60 +1,45 @@
-:80 {
+:8080 { # Caddy listens on port 8080, as per docker-compose mapping "8080:80"
     # Enable logging
     log {
-        output file /var/log/caddy/access.log
+        output file /var/log/caddy/access.log {
+            roll_size 10MiB
+            roll_keep 5
+        }
         format json
     }
 
-    # Health check endpoint
-    @health {
-        path /health
-    }
-    respond @health 200 {
+    # Health check endpoint for Caddy itself
+    respond /health 200 {
         body "OK"
     }
 
     # API routes to web-backend
-    @api {
-        path /api/*
-    }
-    reverse_proxy @api web-backend:8000 {
-        header_up Host {host}
-        header_up X-Real-IP {remote}
-        header_up X-Forwarded-For {remote}
-        header_up X-Forwarded-Proto {scheme}
-    }
-
-    # Model backend health rewrite
-    @model_health {
-        path /model/health
-    }
-    rewrite @model_health /health
-
-    # Model API routes (strip /model before forwarding)
-    @model_api {
-        path /model/*
-    }
-    handle_path /model/* {
-        reverse_proxy model-backend:5000 {
+    handle_path /api/* {
+        reverse_proxy web-backend:8000 {
             header_up Host {host}
-            header_up X-Real-IP {remote}
-            header_up X-Forwarded-For {remote}
+            header_up X-Real-IP {remote_ip}
+            header_up X-Forwarded-For {remote_ip}
             header_up X-Forwarded-Proto {scheme}
         }
     }
 
-    # Static files from web-frontend
-    @static {
-        file
-        path *.js *.css *.png *.jpg *.jpeg *.gif *.ico *.svg *.woff *.woff2 *.ttf *.eot
+    # Model API routes (strips /model prefix before forwarding)
+    handle_path /model/* {
+        rewrite * {path strip_prefix /model} # Example: /model/predict -> /predict
+        reverse_proxy model-backend:5000 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_ip}
+            header_up X-Forwarded-For {remote_ip}
+            header_up X-Forwarded-Proto {scheme}
+        }
     }
-    reverse_proxy @static web-frontend:80
 
-    # All other requests to web-frontend (SPA routing)
-    reverse_proxy web-frontend:80 {
+    # All other requests are forwarded to the web-frontend (React dev server)
+    # The dev server at web-frontend:3000 will handle its own static assets and SPA routing.
+    reverse_proxy web-frontend:3000 {
         header_up Host {host}
-        header_up X-Real-IP {remote}
-        header_up X-Forwarded-For {remote}
+        header_up X-Real-IP {remote_ip} # Use {remote_ip} for Caddy v2.x
+        header_up X-Forwarded-For {remote_ip}
         header_up X-Forwarded-Proto {scheme}
     }
 
@@ -62,9 +47,11 @@
     header {
         X-Content-Type-Options nosniff
         X-Frame-Options DENY
-        X-XSS-Protection "1; mode=block"
+        # X-XSS-Protection is deprecated; CSP is preferred.
+        # X-XSS-Protection "1; mode=block"
         Referrer-Policy strict-origin-when-cross-origin
-        Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' http://localhost:*;"
+        # Adjust CSP as needed, especially for production. 'unsafe-inline' is often needed for dev servers.
+        Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' ws://localhost:* http://localhost:*;"
     }
 
     # Compression

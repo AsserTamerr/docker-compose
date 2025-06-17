@@ -1,70 +1,71 @@
-version: '3.9'
-
 services:
-  backend:
-    image: ya24368/web-backend:latest
-    build:
-      context: ../web-backend
+  # Caddy Reverse Proxy - Handles incoming traffic and routes to frontend/backend
+  # Assuming this service is Caddy based on the Caddyfile and ports.
+  # Replaced conflicting image/build with a standard Caddy image.
+  caddy:
+    image: caddy:2-alpine
+    container_name: titanic-caddy
     ports:
-      - "8080:80"
-      - "443:443"
+      - "8080:80" # HTTP
+      - "443:443"  # HTTPS (if Caddy is configured for it)
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
+      - caddy_data:/data # For Caddy's state, like SSL certs
       - caddy_config:/config
     depends_on:
-      - web-frontend
-      - web-backend
+      - frontend # Depends on the frontend service
+      - web-backend # Depends on the main backend service
     networks:
       - app-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost/health"]
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost/health"] # Assumes Caddy or a proxied service has /health
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 40s
 
-  model-backend:
-    build:
-      context: ../model-backend
-    ports:
-      - "5001:5000"
-   # volumes:
-    #  - ../model-backend:/app
   frontend:
     build:
       context: ../web-frontend
       dockerfile: Dockerfile
     container_name: titanic-frontend
+    # Command to start the development server (e.g., for React)
+    # Ensure your web-frontend/package.json has a "start" script for the dev server
+    command: npm start
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000" # Expose React's typical dev server port
     depends_on:
       web-backend:
         condition: service_healthy
     networks:
       - app-network
     volumes:
-      - frontend_data:/app/build
-      - ../web-frontend:/app:cached
+      - ../web-frontend:/app:cached # Mounts your source code for hot reloading
+      - frontend_node_modules:/app/node_modules # Isolates node_modules in the container
     environment:
-      - NODE_ENV=production
-      - REACT_APP_API_URL=http://web-backend:8000
-      - REACT_APP_MODEL_API_URL=http://model-backend:5000
+      - NODE_ENV=development # Crucial for hot reloading
+      - CHOKIDAR_USEPOLLING=true # Helps Docker detect file changes reliably
+      - REACT_APP_API_URL=http://web-backend:8000 # Points to the backend service
+      - REACT_APP_MODEL_API_URL=http://model-backend:5000 # Points to the model backend service
     restart: unless-stopped
     healthcheck:
-     test: ["CMD", "wget", "--spider", "--quiet", "http://127.0.0.1"]
+     test: ["CMD", "wget", "--spider", "--quiet", "http://localhost:3000"] # Checks the dev server
      interval: 10s
      timeout: 5s
      retries: 5
      start_period: 30s
 
-  # Web Backend Service
   web-backend:
     build:
       context: ../web-backend
       dockerfile: Dockerfile
     container_name: titanic-backend
-    expose:
-      - "8000"
+    # Command to start Uvicorn with auto-reload for development
+    # Adjust 'app.main:app' if your FastAPI app instance is named differently or located elsewhere
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+    ports: # Expose port for direct access during development if needed via Caddy
+      - "${BACKEND_PORT:-8000}:8000"
     depends_on:
       database:
         condition: service_healthy
@@ -73,44 +74,46 @@ services:
     networks:
       - app-network
     volumes:
-      - backend_data:/app/data
-      - ../web-backend:/app:cached
+      - ../web-backend:/app:cached # Mounts your source code for hot reloading
+      - backend_data:/app/data # For any persistent data the backend might use
     environment:
       - DATABASE_URL=postgresql://${DB_USER}:${DB_PASS}@database:5432/${DB_NAME}
       - MODEL_API_URL=http://model-backend:5000
       - REDIS_URL=redis://redis:6379
       - SECRET_KEY=${SECRET_KEY}
-      - ALGORITHM=HS256
-      - ACCESS_TOKEN_EXPIRE_MINUTES=30
-      - DEBUG=${DEBUG:-false}
+      - ALGORITHM=${ALGORITHM}
+      - ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES}
+      - DEBUG=true # Ensure DEBUG mode is true for development and hot reloading benefits
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"] # Assumes a /health endpoint
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 40s
 
-  # Model Backend Service
   model-backend:
     build:
       context: ../model-backend
       dockerfile: Dockerfile
     container_name: titanic-model
-    expose:
-      - "5000"
+    # Command to start Uvicorn with auto-reload for development
+    # Adjust 'app.main:app' if your FastAPI app instance is named differently or located elsewhere
+    command: uvicorn main:app --host 0.0.0.0 --port 5000 --reload
+    ports: # Expose port for direct access during development if needed via Caddy
+      - "${MODEL_PORT:-5001}:5000" # Your original mapping was 5001 for the host
     networks:
       - app-network
     volumes:
-      - model_data:/app/models
-      - ../model-backend:/app:cached
+      - ../model-backend:/app:cached # Mounts your source code for hot reloading
+      - model_data:/app/models # For persistent model files
     environment:
       - DATABASE_URL=postgresql://${DB_USER}:${DB_PASS}@database:5432/${DB_NAME}
       - MODEL_STORAGE_PATH=/app/models
-      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - LOG_LEVEL=DEBUG # Set log level to DEBUG for development
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"] # Assumes a /health endpoint
       interval: 30s
       timeout: 10s
       retries: 3
@@ -119,8 +122,8 @@ services:
   database:
     image: postgres:15-alpine
     container_name: titanic-database
-    expose:
-      - "5432"
+    ports: # Expose if direct DB access is needed during dev
+      - "5432:5432"
     networks:
       - app-network
     volumes:
@@ -139,12 +142,11 @@ services:
       retries: 3
       start_period: 30s
 
-  # Redis Service for caching and sessions
   redis:
     image: redis:7-alpine
     container_name: titanic-redis
-    expose:
-      - "6379"
+    ports: # Expose if direct Redis access is needed during dev
+      - "6379:6379"
     networks:
       - app-network
     volumes:
@@ -152,23 +154,23 @@ services:
     command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD}
     restart: unless-stopped
     healthcheck:
-     test: ["CMD", "wget", "--spider", "--quiet", "http://localhost"]
+     # Corrected Redis healthcheck
+     test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
      interval: 30s
      timeout: 10s
      retries: 3
      start_period: 30s
 
-  # Logging Service (Vector)
   vector:
     image: timberio/vector:latest-alpine
     container_name: titanic-vector
     volumes:
       - ./vector/vector.toml:/etc/vector/vector.toml:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro # For Docker log collection
     networks:
       - app-network
     depends_on:
-      - web-frontend
+      - frontend
       - web-backend
       - model-backend
       - database
@@ -180,7 +182,7 @@ networks:
     driver: bridge
     ipam:
       config:
-        - subnet: 172.20.0.0/16
+        - subnet: 172.20.0.0/16 # Your specified subnet
 
 # Volumes
 volumes:
@@ -188,13 +190,14 @@ volumes:
     driver: local
   redis_data:
     driver: local
-  frontend_data:
+  # frontend_data might be for prod builds; for dev, node_modules is more critical for isolation
+  frontend_node_modules: # Volume for frontend node_modules
     driver: local
-  backend_data:
+  backend_data: # For web-backend persistent data
     driver: local
-  model_data:
+  model_data: # For model-backend persistent models
     driver: local
-  caddy_data:
+  caddy_data: # For Caddy's persistent data (e.g., SSL certs)
     driver: local
-  caddy_config:
+  caddy_config: # For Caddy's configuration
     driver: local
