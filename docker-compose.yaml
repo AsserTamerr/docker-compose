@@ -49,12 +49,14 @@ services:
       retries: 3
     restart: unless-stopped
 
+#to persist data even when containers are restarted/rebuilt
 volumes:
   db_data:
     driver: local
   model_data:
     driver: local
 
+#shared bridge for services to interact together
 networks:
   default:
     driver: bridge
