@@ -51,8 +51,6 @@ services:
 
 #to persist data even when containers are restarted/rebuilt
 volumes:
-  db_data:
-    driver: local
   model_data:
     driver: local
 
