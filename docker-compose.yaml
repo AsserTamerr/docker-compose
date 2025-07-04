@@ -4,7 +4,7 @@ version: '3.8'
 services:
   # Model Backend Service
   model-backend:
-    build: ../model-backend
+    build: ./model-backend
     environment:
       - PYTHONUNBUFFERED=1
     volumes:
@@ -20,7 +20,7 @@ services:
 
   # Web Backend Service
   web-backend:
-    build: ../web-backend
+    build: ./web-backend
     environment:
       - PYTHONUNBUFFERED=1
       #- MODEL_BACKEND_URL=http://model-backend:8001
@@ -37,7 +37,7 @@ services:
 
   # Web Frontend Service (with Caddy reverse proxy)
   web-frontend:
-    build: ../web-frontend
+    build: ./web-frontend
     depends_on:
       - web-backend
     ports:
