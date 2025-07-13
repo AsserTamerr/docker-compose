@@ -39,7 +39,7 @@ services:
     depends_on:
       - web-backend
     ports:
-      - "3000:80"
+      - "8080:80"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:3000"]
       interval: 30s
