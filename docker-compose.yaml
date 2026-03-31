@@ -10,7 +10,7 @@ services:
     ports:
       - "5001:5001"
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:5001/health"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5001/health')"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -21,13 +21,16 @@ services:
     build: ./web-backend
     environment:
       - PYTHONUNBUFFERED=1
+      - DATABASE_PATH=/app/data/titanic_app.db
       #- MODEL_BACKEND_URL=http://model-backend:8001
     depends_on:
       - model-backend
+    volumes:
+      - web_backend_data:/app/data
     ports:
       - "8000:8000"
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -41,7 +44,7 @@ services:
     ports:
       - "8080:80"
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3000"]
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost/"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -50,6 +53,8 @@ services:
 #to persist data even when containers are restarted/rebuilt
 volumes:
   model_data:
+    driver: local
+  web_backend_data:
     driver: local
 
 #shared bridge for services to interact together
